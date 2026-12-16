@@ -1039,5 +1039,5 @@ export function createShorekeeperTtsPlugin({
 }
 
 export const name = '@dsh-local/shorekeeper-tts'
-export const inject = ['commands']
+export const inject = ['commands', 'agents']
 export const apply = createShorekeeperTtsPlugin()
