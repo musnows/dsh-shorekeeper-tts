@@ -6,6 +6,7 @@ export {
   createSpeechBuffer,
   inject,
   loadInworldApiKey,
+  loadInworldVoiceId,
   minSpokenOf,
   name,
   playMp3,

@@ -3,7 +3,7 @@
 给 DeepSeek Harness（`dsh` `0.2.2-rc.1`）加三个本地插件，都在这个仓库里：
 
 - **守岸人模拟**：插件一加载就进入守岸人人设，不需要再输入进入指令。
-- **守岸人语音**：回复往外流的时候，只把屏幕上的正文送给 Inworld，用守岸人音色朗读。推理和工具参数不读。
+- **守岸人语音**：回复往外流的时候，只把屏幕上的正文送给 Inworld，用你选的 Inworld 音色朗读。推理和工具参数不读。
 - **守岸人主题**（`0.1.1`）：线稿开屏和可换背景。源码在 `packages/shorekeeper-theme`，包名 `@local/dsh-shorekeeper-startup`。主题页留了 `shorekeeper.theme.pet`，桌宠设置挂在这里。相对上游补回了 `shell.overlay` 挂载，避免桌面端开场只剩黑屏。
 
 人设材料来自 [SHOREKEEPER-AGENT](https://github.com/ArayaTouka1/SHOREKEEPER-AGENT)，没有整本照搬。文件名里带「越狱」的材料不会被读入。`{{char}}`、`{{user}}`、`{char}`、`{user}` 原样进入提示词，运行时不替换。
@@ -63,6 +63,18 @@ pnpm add "file:/绝对路径/dsh-shorekeeper-tts/packages/shorekeeper-theme"
 Inworld key 给 Dock 启动的客户端用：`~/.dsh/.env` 里的 `INWORLD_API_KEY`，模式 `600`。值如果以 `==` 结尾，必须加引号。插件先读进程环境，再读这个文件。DeepSeek key 在 `~/.dsh/.credentials.yaml` 的 `refs.DEEPSEEK_API_KEY`。
 
 ## 语音
+
+### 选择音色
+
+默认用 Inworld 的公开中文音色 [Xinyi](https://inworld.ai/voices/xinyi)。朗读与桌面宠物都需要你自己的 `INWORLD_API_KEY`；人设和主题不依赖这个 key。
+
+要换成别的音色，在本机 `~/.dsh/.env` 里加一行（不要提交到仓库）：
+
+```dotenv
+INWORLD_VOICE_ID="你的音色 ID"
+```
+
+也可以从启动进程的环境变量传入 `INWORLD_VOICE_ID`，它优先于 `~/.dsh/.env`。两处都未填写时，用公开音色 Xinyi。私有音色必须搭配有权使用该音色的 key；填了无权访问的音色不会自动换成公开音色。更新后重启 Harness；如果桌宠正在运行，也关掉再打开。
 
 切分点只有中文句号「。」和代码块外面的换行。去掉空白后不超过起送字数时不送去合成；超过之后，下一个句号或换行才送出。起送字数默认 30，可在 20 到 50 之间按 5 调整。这一轮正文结束时，剩下的字仍会读完。Markdown 围栏里的内容不读。
 

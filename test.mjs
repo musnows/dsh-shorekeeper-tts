@@ -14,6 +14,7 @@ import {
   createShorekeeperTtsPlugin,
   createSpeechBuffer,
   loadInworldApiKey,
+  loadInworldVoiceId,
   minSpokenOf,
   petRoot,
   sentencesForReplay,
@@ -416,7 +417,7 @@ test('turning speech off stops playback and drops later sentences', async () => 
   assert.deepEqual(synthesized, [sentence])
 })
 
-test('sends the Shorekeeper voice and normal speaking rate to Inworld', async () => {
+test('sends the public default voice and normal speaking rate to Inworld', async () => {
   let request
   const fetchImpl = async (url, init) => {
     request = { url, init }
@@ -429,13 +430,54 @@ test('sends the Shorekeeper voice and normal speaking rate to Inworld', async ()
   assert.equal(request.init.headers.Authorization, 'Basic test-key')
   assert.deepEqual(JSON.parse(request.init.body), {
     text: 'hello',
-    voice_id: 'sunny-fern-4510__shorekeeper-pro',
+    voice_id: 'Xinyi',
     model_id: 'inworld-tts-2',
     audio_config: { audio_encoding: 'MP3', speaking_rate: 1 },
     delivery_mode: 'BALANCED',
     language: 'AUTO',
     synthesis_context: { reasoning: 'REASONING_ON' },
   })
+})
+
+test('prefers the process voice ID, then the local file, then the public default', () => {
+  const readFile = () => '# Local override\nexport INWORLD_VOICE_ID="workspace__custom"\n'
+  assert.equal(loadInworldVoiceId({
+    env: { INWORLD_VOICE_ID: ' Jing ' },
+    readFile,
+  }), 'Jing')
+  assert.equal(loadInworldVoiceId({ env: {}, readFile }), 'workspace__custom')
+  assert.equal(loadInworldVoiceId({ env: { INWORLD_VOICE_ID: ' ' }, readFile }), 'workspace__custom')
+  assert.equal(loadInworldVoiceId({ env: {}, readFile: () => 'INWORLD_VOICE_ID=" "' }), 'Xinyi')
+  assert.equal(loadInworldVoiceId({
+    env: {},
+    readFile: () => { throw new Error('missing') },
+  }), 'Xinyi')
+})
+
+test('autoplay and replay send the selected voice in the Inworld request', async () => {
+  const requests = []
+  const mounted = mountPlugin({
+    getApiKey: () => 'test-key',
+    getVoiceId: () => loadInworldVoiceId({
+      env: {},
+      readFile: () => 'INWORLD_VOICE_ID="workspace__custom"',
+    }),
+    synthesizeAudio: (text, key, _fetch, options) => synthesize(text, key, async (_url, init) => {
+      requests.push(JSON.parse(init.body))
+      return new Response(JSON.stringify({ result: { audioContent: 'bXAz' } }))
+    }, options),
+    playAudio: async () => {},
+  })
+  const text = longSentence('声')
+  mounted.emit({ frame: { type: 'chunk', chunk: { type: 'text-delta', text } } })
+  mounted.emit({ frame: { type: 'end' } })
+  await mounted.api.whenIdle()
+  assert.equal(mounted.api.speakFull(text).ok, true)
+  await mounted.api.whenIdle()
+  assert.deepEqual(requests.map(({ text, voice_id }) => ({ text, voice_id })), [
+    { text, voice_id: 'workspace__custom' },
+    { text, voice_id: 'workspace__custom' },
+  ])
 })
 
 test('reads the Inworld key from the environment before ~/.dsh/.env', () => {

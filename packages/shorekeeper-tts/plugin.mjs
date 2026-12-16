@@ -7,10 +7,10 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Schema from '@deepseek-ai/schemastery'
+import { DEFAULT_INWORLD_VOICE_ID, loadInworldApiKey, loadInworldVoiceId } from './inworld-config.mjs'
 import { readPetSettings, snapPetGate, STT_CHOICES, writePetSettings } from './pet-settings.mjs'
 
 const TTS_ENDPOINT = 'https://api.inworld.ai/tts/v1/voice:stream'
-const VOICE_ID = 'sunny-fern-4510__shorekeeper-pro'
 const FENCE_READY = /^ {0,3}(`{3,}|~{3,})/
 const FENCE_PARTIAL = /^ {0,3}(`{0,2}|~{0,2})$/
 
@@ -261,36 +261,7 @@ export function createSpeechBuffer(options = {}) {
   return { push, finish, clear }
 }
 
-export function parseEnvAssignment(text, name) {
-  for (const rawLine of String(text).split(/\n/)) {
-    const line = rawLine.trim()
-    if (!line || line.startsWith('#')) continue
-    const body = line.startsWith('export ') ? line.slice(7).trim() : line
-    const splitAt = body.indexOf('=')
-    if (splitAt < 0 || body.slice(0, splitAt).trim() !== name) continue
-    let value = body.slice(splitAt + 1).trim()
-    if (
-      (value.startsWith('"') && value.endsWith('"'))
-      || (value.startsWith("'") && value.endsWith("'"))
-    ) value = value.slice(1, -1)
-    return value
-  }
-  return ''
-}
-
-export function loadInworldApiKey({
-  env = process.env,
-  envPath = join(homedir(), '.dsh', '.env'),
-  readFile = readFileSync,
-} = {}) {
-  const fromEnv = env.INWORLD_API_KEY?.trim()
-  if (fromEnv) return fromEnv
-  try {
-    return parseEnvAssignment(readFile(envPath, 'utf8'), 'INWORLD_API_KEY')
-  } catch {
-    return ''
-  }
-}
+export { loadInworldApiKey, loadInworldVoiceId, parseEnvAssignment } from './inworld-config.mjs'
 
 export async function synthesize(text, apiKey, fetchImpl = fetch, options = {}) {
   if (!apiKey) throw new Error('INWORLD_API_KEY is not configured.')
@@ -305,7 +276,7 @@ export async function synthesize(text, apiKey, fetchImpl = fetch, options = {}) 
     },
     body: JSON.stringify({
       text,
-      voice_id: VOICE_ID,
+      voice_id: options.voiceId?.trim() || DEFAULT_INWORLD_VOICE_ID,
       model_id: 'inworld-tts-2',
       audio_config: { audio_encoding: 'MP3', speaking_rate: speakingRate },
       delivery_mode: 'BALANCED',
@@ -865,7 +836,8 @@ export function closePetWithHost() {
 }
 
 export function createShorekeeperTtsPlugin({
-  getApiKey = () => loadInworldApiKey(),
+  getApiKey = loadInworldApiKey,
+  getVoiceId = loadInworldVoiceId,
   synthesizeAudio,
   playAudio = playMp3,
   hotkey = true,
@@ -882,6 +854,7 @@ export function createShorekeeperTtsPlugin({
     const speaker = createSpeaker({
       synthesizeAudio: (text, key) => run(text, key, fetch, {
         speakingRate: speakingRateOf(config),
+        voiceId: getVoiceId(),
       }),
       playAudio,
       getApiKey,

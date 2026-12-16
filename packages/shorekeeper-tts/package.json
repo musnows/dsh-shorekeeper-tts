@@ -15,6 +15,7 @@
   "files": [
     "plugin.mjs",
     "pet-settings.mjs",
+    "inworld-config.mjs",
     "client.js",
     "stop-hotkey.swift",
     "locale",

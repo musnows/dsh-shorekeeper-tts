@@ -1,15 +1,14 @@
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket, WebSocketServer } from 'ws'
 import { loadDeepseekApiKey, webSearch } from './search.mjs'
 import { cancelSession, createSession, describeSession, describeSessions, sendToSession, setSessionHook, steerSession } from './sessions.mjs'
 import { readPetSettings, snapPetGate, STT_CHOICES, writePetSettings } from '../pet-settings.mjs'
+import { loadInworldApiKey, loadInworldVoiceId } from '../inworld-config.mjs'
 
-const VOICE = 'sunny-fern-4510__shorekeeper-pro'
 const MODEL = 'inworld/models/deepseek-v4.1-flash'
 const savedPetSettings = readPetSettings()
 const DEFAULT_STT = STT_CHOICES[0].id
@@ -137,23 +136,6 @@ const TOOLS = [
   },
 ]
 
-function loadKey() {
-  const fromEnv = process.env.INWORLD_API_KEY
-  if (typeof fromEnv === 'string' && fromEnv.trim()) return fromEnv.trim()
-  try {
-    const text = readFileSync(join(homedir(), '.dsh', '.env'), 'utf8')
-    for (const line of text.split('\n')) {
-      const match = line.match(/^\s*(?:export\s+)?INWORLD_API_KEY\s*=\s*(.*)\s*$/)
-      if (!match) continue
-      const value = match[1].trim().replace(/^['"]|['"]$/g, '')
-      if (value) return value
-    }
-  } catch {
-    // The key stays on the machine.
-  }
-  throw new Error('INWORLD_API_KEY is missing')
-}
-
 function knownStt(id) {
   return STT_CHOICES.some(item => item.id === id)
 }
@@ -193,7 +175,7 @@ function sessionUpdate({ instructions = INSTRUCTIONS, tools = TOOLS } = {}) {
         turn_detection: null,
       },
       output: {
-        voice: VOICE,
+        voice: loadInworldVoiceId(),
         model: 'inworld-tts-2',
         format: { type: 'audio/pcm', rate: 24000 },
       },
@@ -206,8 +188,10 @@ function sessionUpdate({ instructions = INSTRUCTIONS, tools = TOOLS } = {}) {
 }
 
 function connectInworld() {
+  const apiKey = loadInworldApiKey()
+  if (!apiKey) throw new Error('INWORLD_API_KEY is missing')
   return new WebSocket('wss://api.inworld.ai/api/v1/realtime/session?protocol=realtime', {
-    headers: { Authorization: `Basic ${loadKey()}` },
+    headers: { Authorization: `Basic ${apiKey}` },
   })
 }
 
